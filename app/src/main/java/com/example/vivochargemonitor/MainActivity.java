@@ -1,12 +1,12 @@
 package com.example.vivochargemonitor;
 
 import android.app.Activity;
-import android.os.Bundle;
-import android.os.BatteryManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.BatteryManager;
+import android.os.Bundle;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
@@ -20,13 +20,12 @@ public class MainActivity extends Activity {
     private long previousTime = 0;
     private double minutesPerPercent = -1;
 
-    private final BroadcastReceiver batteryReceiver =
-        new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent intent) {
-                updateBattery(intent);
-            }
-        };
+    private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            updateBattery(intent);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -38,9 +37,10 @@ public class MainActivity extends Activity {
         timeRemaining = findViewById(R.id.timeRemaining);
         batteryHealth = findViewById(R.id.batteryHealth);
 
-        IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
-        Intent battery = registerReceiver(batteryReceiver, filter);
-
+        Intent battery = registerReceiver(
+            batteryReceiver,
+            new IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        );
         if (battery != null) {
             updateBattery(battery);
         }
@@ -52,8 +52,12 @@ public class MainActivity extends Activity {
         int status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
         int health = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, -1);
 
-        int percent = (int) (level * 100f / scale);
+        if (level < 0 || scale <= 0) {
+            batteryPercent.setText("Battery: --%");
+            return;
+        }
 
+        int percent = Math.min(100, Math.max(0, (int) (level * 100f / scale)));
         batteryPercent.setText("Battery: " + percent + "%");
 
         boolean charging =
@@ -63,25 +67,23 @@ public class MainActivity extends Activity {
         if (status == BatteryManager.BATTERY_STATUS_FULL) {
             chargingStatus.setText("Charging complete");
             timeRemaining.setText("Time until full: 0 minutes");
+            previousLevel = -1;
+            minutesPerPercent = -1;
         } else if (charging) {
             chargingStatus.setText("Phone is charging");
 
             long now = System.currentTimeMillis();
-
-            if (previousLevel >= 0 && percent > previousLevel) {
+            if (previousLevel >= 0 && percent > previousLevel && previousTime > 0) {
                 long elapsed = now - previousTime;
                 int gained = percent - previousLevel;
 
-                if (elapsed > 0) {
-                    double newRate =
-                        (elapsed / 60000.0) / gained;
-
+                if (elapsed > 0 && gained > 0) {
+                    double newRate = (elapsed / 60000.0) / gained;
                     if (minutesPerPercent < 0) {
                         minutesPerPercent = newRate;
                     } else {
                         minutesPerPercent =
-                            (minutesPerPercent * 0.6) +
-                            (newRate * 0.4);
+                            (minutesPerPercent * 0.6) + (newRate * 0.4);
                     }
                 }
             }
@@ -91,37 +93,32 @@ public class MainActivity extends Activity {
                     (100 - percent) * minutesPerPercent
                 );
                 timeRemaining.setText(
-                    "Estimated time until full: " +
-                    minutes + " minutes"
+                    "Estimated time until full: " + minutes + " minutes"
                 );
             } else {
-                timeRemaining.setText(
-                    "Estimating charging speed..."
-                );
+                timeRemaining.setText("Estimating charging speed...");
             }
 
             previousLevel = percent;
             previousTime = now;
-
         } else {
             chargingStatus.setText("Not charging");
             timeRemaining.setText("Time until full: --");
             previousLevel = -1;
+            previousTime = 0;
             minutesPerPercent = -1;
         }
 
         if (health == BatteryManager.BATTERY_HEALTH_GOOD) {
-            batteryHealth.setText(
-                "Battery condition: Android reports Good"
-            );
+            batteryHealth.setText("Battery condition: Android reports Good");
         } else if (health == BatteryManager.BATTERY_HEALTH_OVERHEAT) {
             batteryHealth.setText("Battery condition: Overheating");
         } else if (health == BatteryManager.BATTERY_HEALTH_DEAD) {
             batteryHealth.setText("Battery condition: Android reports a problem");
+        } else if (health == BatteryManager.BATTERY_HEALTH_COLD) {
+            batteryHealth.setText("Battery condition: Too cold");
         } else {
-            batteryHealth.setText(
-                "Battery condition: Not reported by phone"
-            );
+            batteryHealth.setText("Battery condition: Not reported by phone");
         }
     }
 
@@ -133,4 +130,4 @@ public class MainActivity extends Activity {
         } catch (IllegalArgumentException ignored) {
         }
     }
-                  }
+}
